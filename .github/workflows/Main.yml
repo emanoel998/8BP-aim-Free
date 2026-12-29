@@ -3,44 +3,67 @@ name: Extrair ZIP e Compilar APK - 8 Ball Pool
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-      - master
+    paths:
+      - "8BallPool_ModMenu_Base.zip"
+      - ".github/workflows/android-extrair-e-compilar.yml"
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar arquivos do repositório
+      - name: Baixar arquivos do repositorio
         uses: actions/checkout@v4
 
-      - name: Verificar e extrair o projeto ZIP
-        run: |
-          if [ ! -f "8BallPool_ModMenu_Base.zip" ]; then
-            echo "ERRO: coloque 8BallPool_ModMenu_Base.zip na raiz do repositório."
-            exit 1
-          fi
-          mkdir -p PoolModMenu
-          unzip -o "8BallPool_ModMenu_Base.zip" -d PoolModMenu
-
       - name: Configurar Java 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Configurar Gradle 8.9
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: "8.9"
+
+      - name: Extrair ZIP e localizar projeto Android
+        id: projeto
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ZIP_FILE="8BallPool_ModMenu_Base.zip"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERRO: $ZIP_FILE nao foi encontrado na raiz do repositorio."
+            echo "Envie o ZIP para a raiz do repositorio e execute novamente."
+            exit 1
+          fi
+
+          mkdir -p extraido
+          unzip -oq "$ZIP_FILE" -d extraido
+
+          SETTINGS_FILE="$(find extraido -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERRO: nao encontrei settings.gradle ou settings.gradle.kts dentro do ZIP."
+            echo "Conteudo extraido:"
+            find extraido -maxdepth 4 -type f | sort | head -200
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
+          echo "Projeto Gradle encontrado em: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Compilar APK
-        run: gradle -p PoolModMenu :app:assembleDebug
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p "${{ steps.projeto.outputs.project_dir }}" :app:assembleDebug
 
       - name: Enviar APK para download
         uses: actions/upload-artifact@v4
         with:
           name: 8BallPool-ModMenu-APK
-          path: PoolModMenu/app/build/outputs/apk/debug/*.apk
+          path: "${{ steps.projeto.outputs.project_dir }}/app/build/outputs/apk/debug/app-debug.apk"
           if-no-files-found: error
+          retention-days: 7
