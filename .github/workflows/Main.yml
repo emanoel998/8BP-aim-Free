@@ -13,7 +13,11 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Extrair o ZIP
-        run: unzip -o PoolDistanceOverlay.zip -d projeto
+        run: |
+          ls -R
+          ZIP=$(find . -iname '*.zip' | head -n 1)
+          test -n "$ZIP" || { echo "Nenhum ZIP no repositório"; exit 1; }
+          unzip -o "$ZIP" -d projeto
 
       - name: Instalar Java 17
         uses: actions/setup-java@v4
